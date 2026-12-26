@@ -12,19 +12,22 @@
 //!
 //! ## API
 //! ```rust
-//! let engine = RoomEngine::new("/data/rooms");
+//! use plato_room_engine::{RoomEngine, RoomType};
+//!
+//! let mut engine = RoomEngine::new("/data/rooms");
 //! engine.create_room("math", RoomType::Application);
-//! engine.navigate("math");
-//! engine.execute("query: pythagorean theorem");
-//! engine.navigate_back();
+//! let _ = engine.navigate("math");
+//! let _ = engine.execute("query: pythagorean theorem");
+//! let _ = engine.navigate_back();
 //! ```
 
 use std::collections::HashMap;
 
 /// Room types — a room can be many things.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RoomType {
     /// A PLATO learning room with tiles and anchors.
+    #[default]
     Learning,
     /// An application room (tool, service, agent workspace).
     Application,
@@ -32,10 +35,6 @@ pub enum RoomType {
     Social,
     /// A system room (monitoring, config, fleet ops).
     System,
-}
-
-impl Default for RoomType {
-    fn default() -> Self { RoomType::Learning }
 }
 
 /// Room metadata.
@@ -81,7 +80,9 @@ impl Room {
         self.id.clone()
     }
 
-    pub fn is_root(&self) -> bool { self.parent.is_none() }
+    pub fn is_root(&self) -> bool {
+        self.parent.is_none()
+    }
 }
 
 /// Navigation history (breadcrumb trail).
@@ -92,7 +93,12 @@ pub struct NavHistory {
 }
 
 impl NavHistory {
-    pub fn new() -> Self { Self { entries: Vec::new(), current: 0 } }
+    pub fn new() -> Self {
+        Self {
+            entries: Vec::new(),
+            current: 0,
+        }
+    }
 
     pub fn push(&mut self, room_id: &str) {
         if self.current < self.entries.len() {
@@ -110,20 +116,32 @@ impl NavHistory {
         if self.current > 0 {
             self.current -= 1;
             self.entries.get(self.current).map(|s| s.as_str())
-        } else { None }
+        } else {
+            None
+        }
     }
 
     pub fn forward(&mut self) -> Option<&str> {
         if self.current + 1 < self.entries.len() {
             self.current += 1;
             self.entries.get(self.current).map(|s| s.as_str())
-        } else { None }
+        } else {
+            None
+        }
     }
 
-    pub fn len(&self) -> usize { self.entries.len() }
-    pub fn is_empty(&self) -> bool { self.entries.is_empty() }
-    pub fn can_go_back(&self) -> bool { self.current > 0 }
-    pub fn can_go_forward(&self) -> bool { self.current + 1 < self.entries.len() }
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+    pub fn can_go_back(&self) -> bool {
+        self.current > 0
+    }
+    pub fn can_go_forward(&self) -> bool {
+        self.current + 1 < self.entries.len()
+    }
 }
 
 /// Execution result from a room operation.
@@ -151,6 +169,11 @@ impl RoomEngine {
         }
     }
 
+    /// The root path this engine was created with.
+    pub fn root_path(&self) -> &str {
+        &self.root_path
+    }
+
     /// Create a new room.
     pub fn create_room(&mut self, id: &str, room_type: RoomType) -> &Room {
         let room = Room::new(id, room_type);
@@ -159,12 +182,21 @@ impl RoomEngine {
     }
 
     /// Create room with parent (nested rooms).
-    pub fn create_child_room(&mut self, id: &str, parent_id: &str, room_type: RoomType) -> Result<&Room, String> {
+    pub fn create_child_room(
+        &mut self,
+        id: &str,
+        parent_id: &str,
+        room_type: RoomType,
+    ) -> Result<&Room, String> {
         if !self.rooms.contains_key(parent_id) {
             return Err(format!("Parent room '{}' not found", parent_id));
         }
         let room = Room::new(id, room_type).with_parent(parent_id);
-        self.rooms.get_mut(parent_id).unwrap().children.push(id.to_string());
+        self.rooms
+            .get_mut(parent_id)
+            .unwrap()
+            .children
+            .push(id.to_string());
         self.rooms.insert(id.to_string(), room);
         Ok(self.rooms.get(id).unwrap())
     }
@@ -215,7 +247,10 @@ impl RoomEngine {
 
     /// List rooms by type.
     pub fn list_by_type(&self, room_type: RoomType) -> Vec<&Room> {
-        self.rooms.values().filter(|r| r.room_type == room_type).collect()
+        self.rooms
+            .values()
+            .filter(|r| r.room_type == room_type)
+            .collect()
     }
 
     /// Get room by ID.
@@ -224,14 +259,18 @@ impl RoomEngine {
     }
 
     /// Get room count.
-    pub fn room_count(&self) -> usize { self.rooms.len() }
+    pub fn room_count(&self) -> usize {
+        self.rooms.len()
+    }
 
     /// Deactivate a room.
     pub fn deactivate(&mut self, id: &str) -> bool {
         if let Some(room) = self.rooms.get_mut(id) {
             room.active = false;
             true
-        } else { false }
+        } else {
+            false
+        }
     }
 
     /// Reactivate a room.
@@ -239,15 +278,21 @@ impl RoomEngine {
         if let Some(room) = self.rooms.get_mut(id) {
             room.active = true;
             true
-        } else { false }
+        } else {
+            false
+        }
     }
 
     /// Get navigation history.
-    pub fn history(&self) -> &NavHistory { &self.history }
+    pub fn history(&self) -> &NavHistory {
+        &self.history
+    }
 }
 
 impl Default for RoomEngine {
-    fn default() -> Self { Self::new("/tmp/plato-data") }
+    fn default() -> Self {
+        Self::new("/tmp/plato-data")
+    }
 }
 
 #[cfg(test)]
@@ -267,7 +312,9 @@ mod tests {
     fn test_create_child_room() {
         let mut engine = RoomEngine::new("/test");
         engine.create_room("root", RoomType::Application);
-        let child = engine.create_child_room("sub", "root", RoomType::Learning).unwrap();
+        let child = engine
+            .create_child_room("sub", "root", RoomType::Learning)
+            .unwrap();
         assert_eq!(child.parent.as_deref(), Some("root"));
         let root = engine.get_room("root").unwrap();
         assert!(root.children.contains(&"sub".to_string()));
@@ -419,8 +466,21 @@ mod tests {
     fn test_room_metadata() {
         let mut engine = RoomEngine::new("/test");
         engine.create_room("math", RoomType::Learning);
-        engine.rooms.get_mut("math").unwrap().metadata.insert("level".to_string(), "advanced".to_string());
-        assert_eq!(engine.get_room("math").unwrap().metadata.get("level").unwrap(), "advanced");
+        engine
+            .rooms
+            .get_mut("math")
+            .unwrap()
+            .metadata
+            .insert("level".to_string(), "advanced".to_string());
+        assert_eq!(
+            engine
+                .get_room("math")
+                .unwrap()
+                .metadata
+                .get("level")
+                .unwrap(),
+            "advanced"
+        );
     }
 
     #[test]
